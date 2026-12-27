@@ -54,9 +54,15 @@ def load_airports():
                  & runways.surface.str.contains("ASP|CON|BIT|PEM|PAV", case=False, na=False)]
     longest = ok.groupby("airport_ident").length_ft.max()
     airports = pd.read_csv(DATA + "airports.csv")
-    airports = airports[airports.ident.isin(longest.index)
-                        & airports.type.isin(["large_airport", "medium_airport", "small_airport"])]
-    return airports.assign(runway_ft=airports.ident.map(longest))
+    # Keep it fast: only airports with airline service and an IATA code
+    usable = airports[airports.ident.isin(longest.index) & (airports.scheduled_service == "yes")
+                      & airports.iata_code.notna()]
+    large = usable[usable.type == "large_airport"]
+    # Countries with no large airport get their medium airport with the longest runway
+    others = usable[(usable.type == "medium_airport") & ~usable.iso_country.isin(large.iso_country)]
+    others = others.assign(runway=others.ident.map(longest)).sort_values("runway", ascending=False)
+    airports = pd.concat([large, others.drop_duplicates("iso_country")])
+    return airports[["ident", "name", "latitude_deg", "longitude_deg"]]
 
 
 def max_range(fuel):
@@ -83,8 +89,11 @@ def circle(start, radius):
     return np.degrees(lat2), (np.degrees(lon2) + 180) % 360 - 180
 
 
-def globe(start, reach, radius, end):
+def globe(start, reach, far, radius, end):
     fig = go.Figure()
+    fig.add_scattergeo(lat=far.latitude_deg, lon=far.longitude_deg, mode="markers",
+                       marker=dict(size=4, color="#9aa8bc"), text=far.label + "<br>Out of range",
+                       hoverinfo="text")
     fig.add_scattergeo(lat=reach.latitude_deg, lon=reach.longitude_deg, mode="markers",
                        marker=dict(size=6, color="#5dff9b"), customdata=reach.ident,
                        text=reach.label + "<br>" + reach.nm.round().astype(int).astype(str) + " nm",
@@ -208,8 +217,9 @@ def tap_airport():
             load_for_destination()
 
 
-st.caption(f"2. Tap a green dot to land there. {len(reach):,} airports within {radius:,.0f} nm.")
-fig = globe(start, reach, radius, position(s.dest) if s.dest else None)
+far = ap[~ap.ident.isin(reach.ident)]
+st.caption(f"2. Tap a green dot to land there. {len(reach):,} of {len(ap):,} major airports are within {radius:,.0f} nm.")
+fig = globe(start, reach, far, radius, position(s.dest) if s.dest else None)
 st.plotly_chart(fig, theme=None, key=chart_key, on_select=tap_airport, selection_mode="points")
 st.selectbox("Landing airport", list(reach.index), format_func=names.get, key="dest",
              placeholder="Tap the globe or search here", on_change=load_for_destination)
