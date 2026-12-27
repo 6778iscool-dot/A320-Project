@@ -143,7 +143,7 @@ def stars():
     dots = "".join(f'<i class="star" style="left:{i * 37 % 100}%;top:{i * 53 % 97}%;'
                    f'animation-delay:{i % 7 * 0.4}s"></i>' for i in range(45))
     jets = "".join(f'<img class="far" src="{JET_SRC}" style="top:{top}%;animation-duration:{sec}s">'
-                   for top, sec in ((12, 28), (64, 45)))
+                   for top, sec in ((12, 70), (64, 110)))
     return f'<div class="space">{dots}{jets}</div>'
 
 
@@ -151,8 +151,8 @@ def hero(oat, ready):
     """Animated window: weather follows temperature, the jet follows your checks."""
     sky = "#1b2a4a,#a9c9ea" if oat <= 0 else "#5a1e3c,#ffb703" if oat > 30 else "#0b1f4a,#f4a261"
     clouds = "".join(f'<i class="cloud" style="top:{top}px;animation-duration:{sec}s;animation-delay:-{d}s"></i>'
-                     for top, sec, d in ((18, 14, 2), (55, 22, 12), (90, 18, 7)))
-    snow = "".join(f'<i class="flake" style="left:{i * 41 % 100}%;animation-delay:-{i % 9 * 0.5}s"></i>'
+                     for top, sec, d in ((18, 34, 5), (55, 52, 30), (90, 42, 18)))
+    snow = "".join(f'<i class="flake" style="left:{i * 41 % 100}%;animation-delay:-{i % 9 * 1.1}s"></i>'
                    for i in range(30)) if oat <= 0 else ""
     state, label = ("go", "Cleared for takeoff") if ready else ("hold", "Hold position")
     return (f'<div class="hero {state}" style="background:linear-gradient({sky})">{clouds}{snow}'
@@ -195,24 +195,24 @@ CSS = """<style>
 .stButton button p{color:#111}
 .stApp{isolation:isolate}
 .space{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
-.star{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;animation:twinkle 2.8s infinite}
+.star{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;animation:twinkle 6s infinite}
 .far{position:absolute;width:34px;left:-40px;opacity:.7;animation:cross linear infinite}
 .hero{position:relative;height:180px;overflow:hidden;border-radius:14px;margin-bottom:8px}
 .hero span{position:absolute;top:10px;left:12px;color:#fff;font:700 .9rem monospace;background:#000a;padding:4px 8px;border-radius:6px}
 .cloud{position:absolute;width:90px;height:24px;border-radius:30px;background:#ffffffa0;animation:drift linear infinite}
-.flake{position:absolute;top:-6px;width:5px;height:5px;border-radius:50%;background:#fff;animation:fall 4.5s linear infinite}
-.runway{position:absolute;bottom:0;width:100%;height:22px;background:repeating-linear-gradient(90deg,#fff 0 30px,#0000 30px 60px) 0 10px/60px 3px repeat-x #222;animation:roll .6s linear infinite}
+.flake{position:absolute;top:-6px;width:5px;height:5px;border-radius:50%;background:#fff;animation:fall 10s linear infinite}
+.runway{position:absolute;bottom:0;width:100%;height:22px;background:repeating-linear-gradient(90deg,#fff 0 30px,#0000 30px 60px) 0 10px/60px 3px repeat-x #222;animation:roll 1.6s linear infinite}
 .jet{position:absolute;width:76px;left:8%;bottom:2px}
-.go .jet{animation:takeoff 6s ease-in infinite}
+.go .jet{animation:takeoff 16s linear infinite}
 .hold .runway{animation:none}
-.hold span{background:#c1121f;animation:blink 1s infinite}
+.hold span{background:#c1121f;animation:blink 2.5s infinite}
 @keyframes twinkle{50%{opacity:.15}}
 @keyframes cross{to{left:110%}}
 @keyframes drift{from{left:100%}to{left:-100px}}
 @keyframes fall{to{top:180px}}
 @keyframes roll{to{background-position:-60px 10px}}
 @keyframes blink{50%{opacity:.3}}
-@keyframes takeoff{0%{left:-80px;bottom:2px}45%{left:35%;bottom:2px;transform:none}55%{transform:rotate(-15deg)}100%{left:105%;bottom:150px;transform:rotate(-15deg)}}
+@keyframes takeoff{0%{left:-80px;bottom:2px;transform:rotate(0)}20%{left:4%}40%{left:24%;bottom:2px;transform:rotate(0)}55%{left:44%;bottom:14px;transform:rotate(-10deg)}75%{left:70%;bottom:60px;transform:rotate(-14deg)}100%{left:108%;bottom:150px;transform:rotate(-14deg)}}
 @media (prefers-reduced-motion:reduce){.space *,.hero *{animation:none!important}}
 </style>"""
 st.markdown(CSS.replace("BG", background()), unsafe_allow_html=True)
