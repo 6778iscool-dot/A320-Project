@@ -20,14 +20,8 @@ A320 = {
         "3":   {"V1": [110, 121, 131, 142], "VR": [111, 122, 133, 145], "V2": [117, 127, 137, 148]},
     },
 }
-AIRPORTS = {  # latitude, longitude
-    "Toronto (YYZ)": (43.68, -79.63), "Montreal (YUL)": (45.47, -73.74),
-    "New York (JFK)": (40.64, -73.78), "Vancouver (YVR)": (49.19, -123.18),
-    "Miami (MIA)": (25.80, -80.29), "Cancun (CUN)": (21.04, -86.87),
-    "London (LHR)": (51.47, -0.45),
-}
 DEFAULTS = {"pax": 150, "cargo": 2000, "fuel": 6000, "flaps": "1+F", "oat": 15,
-            "origin": "Toronto (YYZ)", "dest": "New York (JFK)"}
+            "origin": "CYYZ", "dest": "KJFK"}
 
 
 def max_takeoff_weight(oat):
@@ -37,15 +31,6 @@ def max_takeoff_weight(oat):
 def v_speeds(ttw, flaps):
     return {n: round(float(np.interp(ttw, A320["weights"], v)))
             for n, v in A320["speeds"][flaps].items()}
-
-
-def distance_nm(a, b):
-    """Great-circle distance between two airports."""
-    lat1, lon1 = map(math.radians, AIRPORTS[a])
-    lat2, lon2 = map(math.radians, AIRPORTS[b])
-    h = (math.sin((lat2 - lat1) / 2) ** 2
-         + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2)
-    return 2 * 3440 * math.asin(math.sqrt(h))
 
 
 def fuel_plan(dist):
@@ -80,16 +65,17 @@ def max_range(fuel):
     return max(0, (trip / A320["burn_kg_h"] - A320["climb_extra_h"]) * A320["cruise_kt"])
 
 
-def distances(origin, lats, lons):
-    lat1, lon1 = np.radians(AIRPORTS[origin])
+def distances(start, lats, lons):
+    """Great-circle distance in nautical miles from start (lat, lon)."""
+    lat1, lon1 = np.radians(start)
     lat2, lon2 = np.radians(lats), np.radians(lons)
     h = np.sin((lat2 - lat1) / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
     return 2 * R_NM * np.arcsin(np.sqrt(h))
 
 
-def circle(origin, radius):
-    """Points that are all `radius` nautical miles from the origin."""
-    lat1, lon1 = np.radians(AIRPORTS[origin])
+def circle(start, radius):
+    """Points that are all `radius` nautical miles from start."""
+    lat1, lon1 = np.radians(start)
     angle, b = radius / R_NM, np.radians(np.arange(0, 361, 2))
     lat2 = np.arcsin(np.sin(lat1) * np.cos(angle) + np.cos(lat1) * np.sin(angle) * np.cos(b))
     lon2 = lon1 + np.arctan2(np.sin(b) * np.sin(angle) * np.cos(lat1),
@@ -97,35 +83,24 @@ def circle(origin, radius):
     return np.degrees(lat2), (np.degrees(lon2) + 180) % 360 - 180
 
 
-def globe(origin, dest, radius):
+def globe(start, reach, radius, end):
     fig = go.Figure()
-    try:
-        ap = load_airports()
-        ap = ap.assign(nm=distances(origin, ap.latitude_deg, ap.longitude_deg))
-        ap = ap[ap.nm <= radius]
-        fig.add_scattergeo(lat=ap.latitude_deg, lon=ap.longitude_deg, mode="markers",
-                           marker=dict(size=4, color="#5dff9b"), name="Landing options",
-                           text=ap.name + " (" + ap.ident + ")<br>" + ap.nm.round().astype(int).astype(str)
-                           + " nm, runway " + ap.runway_ft.astype(int).astype(str) + " ft",
-                           hoverinfo="text")
-        note = f"{len(ap):,} possible landing airports in range"
-    except Exception:
-        note = "Airport data could not be loaded. Refresh to try again."
-    lat, lon = circle(origin, radius)
-    fig.add_scattergeo(lat=lat, lon=lon, mode="lines", line=dict(color="#ffb703", width=3),
-                       name="Max range", hoverinfo="skip")
-    ends = [AIRPORTS[origin], AIRPORTS[dest]]
-    fig.add_scattergeo(lat=[e[0] for e in ends], lon=[e[1] for e in ends], mode="lines+markers+text",
-                       line=dict(color="#ff4d6d", width=3), marker=dict(size=9),
-                       text=[origin, dest], textposition="top center",
-                       textfont=dict(color="#fff"), name="Route", hoverinfo="text")
-    fig.update_geos(projection_type="orthographic",
-                    projection_rotation=dict(lat=ends[0][0], lon=ends[0][1]),
+    fig.add_scattergeo(lat=reach.latitude_deg, lon=reach.longitude_deg, mode="markers",
+                       marker=dict(size=6, color="#5dff9b"), customdata=reach.ident,
+                       text=reach.label + "<br>" + reach.nm.round().astype(int).astype(str) + " nm",
+                       hoverinfo="text")
+    lat, lon = circle(start, radius)
+    fig.add_scattergeo(lat=lat, lon=lon, mode="lines", line=dict(color="#ffb703", width=3), hoverinfo="skip")
+    points = [start] if end is None else [start, end]
+    fig.add_scattergeo(lat=[x[0] for x in points], lon=[x[1] for x in points], mode="lines+markers",
+                       line=dict(color="#ff4d6d", width=3), marker=dict(size=12, color="#ff4d6d"),
+                       hoverinfo="skip")
+    fig.update_geos(projection_type="orthographic", projection_rotation=dict(lat=start[0], lon=start[1]),
                     showland=True, landcolor="#1f4d3a", showocean=True, oceancolor="#0b2545",
                     showcountries=True, countrycolor="#6f8f9f", bgcolor="rgba(0,0,0,0)")
-    fig.update_layout(height=460, margin=dict(l=0, r=0, t=0, b=0), showlegend=False,
-                      paper_bgcolor="rgba(0,0,0,0)")
-    return fig, note
+    fig.update_layout(height=480, margin=dict(l=0, r=0, t=0, b=0), showlegend=False,
+                      clickmode="event+select", paper_bgcolor="rgba(0,0,0,0)")
+    return fig
 
 
 def background():
@@ -188,9 +163,56 @@ st.title("✈️ A320 Mini FMC")
 s = st.session_state
 
 st.subheader("Route")
-left, right = st.columns(2)
-left.selectbox("From", list(AIRPORTS), key="origin")
-right.selectbox("To", list(AIRPORTS), key="dest")
+try:
+    ap = load_airports()
+except Exception:
+    banner("Airport data could not be loaded. Refresh to try again.", "#c1121f")
+    st.stop()
+ap = ap.assign(label=ap.name + " (" + ap.ident + ")").set_index("ident", drop=False)
+names = ap.label.to_dict()
+
+# Range uses the most fuel this load allows, rounded down to 100 kg
+zfw = A320["oew"] + s.pax * A320["pax_kg"] + s.cargo
+mtow = max_takeoff_weight(s.oat)
+range_fuel = max(0, min(A320["max_fuel"], mtow - zfw)) // 100 * 100
+radius = max_range(range_fuel)
+
+
+def position(ident):
+    return float(ap.latitude_deg[ident]), float(ap.longitude_deg[ident])
+
+
+def load_for_destination():
+    """Load the fuel needed for the chosen flight."""
+    if s.dest:
+        dist = float(distances(position(s.origin), *position(s.dest)))
+        s.fuel = min(fuel_plan(dist)[2], A320["max_fuel"])
+
+
+st.selectbox("1. Takeoff airport (type to search)", list(names), format_func=names.get, key="origin")
+start = position(s.origin)
+reach = ap.assign(nm=distances(start, ap.latitude_deg, ap.longitude_deg))
+reach = reach[(reach.nm <= radius) & (reach.ident != s.origin)].sort_values("nm")
+if s.dest not in reach.index:
+    s.dest = None
+chart_key = "globe_" + s.origin
+
+
+def tap_airport():
+    points = s[chart_key]["selection"]["points"]
+    if points and points[0].get("customdata"):
+        picked = points[0]["customdata"]
+        picked = picked[0] if isinstance(picked, list) else picked
+        if picked in reach.index:
+            s.dest = picked
+            load_for_destination()
+
+
+st.caption(f"2. Tap a green dot to land there. {len(reach):,} airports within {radius:,.0f} nm.")
+fig = globe(start, reach, radius, position(s.dest) if s.dest else None)
+st.plotly_chart(fig, theme=None, key=chart_key, on_select=tap_airport, selection_mode="points")
+st.selectbox("Landing airport", list(reach.index), format_func=names.get, key="dest",
+             placeholder="Tap the globe or search here", on_change=load_for_destination)
 
 st.subheader("Load and conditions")
 left, right = st.columns(2)
@@ -200,34 +222,19 @@ left.number_input("Fuel at takeoff (kg)", 0, A320["max_fuel"], step=100, key="fu
 right.selectbox("Flap setting", ["0", "1+F", "2", "3"], key="flaps")
 right.number_input("Outside air temperature (°C)", -40, 55, step=1, key="oat")
 
-dist = distance_nm(s.origin, s.dest)
-hours, trip, required = fuel_plan(dist)
-zfw = A320["oew"] + s.pax * A320["pax_kg"] + s.cargo
 ttw = zfw + s.fuel
-mtow = max_takeoff_weight(s.oat)
-
-st.subheader("Fuel plan")
 problems, fuel_problem = [], None
-if s.origin == s.dest:
-    fuel_problem = "Choose a destination different from your departure."
+if s.dest is None:
+    fuel_problem = "Choose a landing airport inside the ring."
 else:
+    dist = float(distances(start, *position(s.dest)))
+    hours, trip, required = fuel_plan(dist)
     minutes = round(hours * 60)
     tiles([("Distance", f"{dist:,.0f} nm"), ("Time", f"{minutes // 60}h {minutes % 60:02d}m"),
            ("Trip fuel", f"{trip:,} kg"), ("Required", f"{required:,} kg")])
-    if required > A320["max_fuel"]:
-        fuel_problem = "OUT OF RANGE: required fuel is more than the tanks hold."
-    else:
+    if s.fuel < required:
         st.button("Load required fuel", on_click=load_fuel, args=(required,))
-        if s.fuel < required:
-            fuel_problem = f"INSUFFICIENT FUEL: add {required - s.fuel:,} kg."
-
-st.subheader("Range globe")
-range_fuel = max(0, min(A320["max_fuel"], mtow - zfw))
-radius = max_range(range_fuel)
-fig, note = globe(s.origin, s.dest, radius)
-tiles([("Max range", f"{radius:,.0f} nm"), ("Fuel used for range", f"{range_fuel:,} kg")])
-st.plotly_chart(fig, theme=None)
-st.caption(note + ". Drag to spin, tap a dot for details.")
+        fuel_problem = f"INSUFFICIENT FUEL: add {required - s.fuel:,} kg."
 
 st.subheader("Takeoff weight")
 tiles([("TTW", f"{ttw:,} kg"), ("MTOW", f"{mtow:,} kg"), ("Margin", f"{mtow - ttw:,} kg")])
