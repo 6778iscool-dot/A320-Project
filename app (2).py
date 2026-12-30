@@ -230,11 +230,11 @@ except Exception:
 ap = ap.assign(label=ap.name + " (" + ap.ident + ")").set_index("ident", drop=False)
 names = ap.label.to_dict()
 
-# Range uses the most fuel this load allows, rounded down to 100 kg
+
+# Range is calculated using the actual fuel entered by the user
 zfw = A320["oew"] + s.pax * A320["pax_kg"] + s.cargo
 mtow = max_takeoff_weight(s.oat)
-range_fuel = max(0, min(A320["max_fuel"], mtow - zfw)) // 100 * 100
-radius = max_range(range_fuel)
+radius = max_range(s.fuel)
 
 
 def position(ident):
